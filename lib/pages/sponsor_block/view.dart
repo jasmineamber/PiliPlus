@@ -1,13 +1,12 @@
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
-import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
+import 'package:PiliPlus/pages/sponsor_block/node_picker_page.dart';
 import 'package:PiliPlus/pages/setting/slide_color_picker.dart';
-import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -305,70 +304,32 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   );
 
   Widget _blockServerItem(
-    ThemeData theme,
     TextStyle titleStyle,
     TextStyle subTitleStyle,
-  ) => Builder(
-    builder: (context) {
-      return ListTile(
+  ) => Column(
+    children: [
+      ListTile(
         dense: true,
-        onTap: () {
-          _textController.text = _blockServer;
-          showDialog(
-            context: context,
-            builder: (_) => AlertDialog(
-              title: Text('服务器地址', style: titleStyle),
-              content: TextFormField(
-                keyboardType: TextInputType.url,
-                controller: _textController,
-                autofocus: true,
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Get.back();
-                    _blockServer = HttpString.sponsorBlockBaseUrl;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
-                    (context as Element).markNeedsBuild();
-                  },
-                  child: const Text('重置'),
-                ),
-                TextButton(
-                  onPressed: Get.back,
-                  child: Text(
-                    '取消',
-                    style: TextStyle(
-                      color: theme.colorScheme.outline,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    Get.back();
-                    _blockServer = _textController.text;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
-                    _checkServerStatus();
-                    _getUserInfo();
-                    (context as Element).markNeedsBuild();
-                  },
-                  child: const Text('确定'),
-                ),
-              ],
-            ),
+        title: Text('节点配置', style: titleStyle),
+        subtitle: Text('查看节点信息并测速，选择空降助手服务器', style: subTitleStyle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          final selected = await Get.to<String>(
+            const SponsorBlockNodePickerPage(),
           );
+          if (selected != null && mounted) {
+            setState(() => _blockServer = selected);
+            _checkServerStatus();
+            _getUserInfo();
+          }
         },
-        title: Text(
-          '服务器地址',
-          style: titleStyle,
-        ),
-        subtitle: Text(
-          _blockServer,
-          style: subTitleStyle,
-        ),
-      );
-    },
+      ),
+      ListTile(
+        dense: true,
+        title: Text('服务器地址', style: titleStyle),
+        subtitle: Text(_blockServer, style: subTitleStyle),
+      ),
+    ],
   );
 
   Widget _serverStatusItem(ThemeData theme, TextStyle titleStyle) => Obx(
@@ -511,7 +472,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           ),
           sliverDivider,
           SliverToBoxAdapter(
-            child: _blockServerItem(theme, titleStyle, subTitleStyle),
+            child: _blockServerItem(titleStyle, subTitleStyle),
           ),
           dividerL,
           SliverToBoxAdapter(child: _aboutItem(titleStyle, subTitleStyle)),

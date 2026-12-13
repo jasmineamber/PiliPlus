@@ -346,10 +346,18 @@ abstract final class Pref {
   static bool get blockToast =>
       _setting.get(SettingBoxKey.blockToast, defaultValue: true);
 
-  static String get blockServer => _setting.get(
-    SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
-  );
+  static String get blockServer {
+    if (!_setting.get(SettingBoxKey.blockServerMigrated, defaultValue: false)) {
+      _setting
+        ..put(SettingBoxKey.blockServer, HttpString.sponsorBlockBaseUrl)
+        ..put(SettingBoxKey.blockServerMigrated, true);
+      return HttpString.sponsorBlockBaseUrl;
+    }
+    return _setting.get(
+      SettingBoxKey.blockServer,
+      defaultValue: HttpString.sponsorBlockBaseUrl,
+    );
+  }
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);

@@ -16,6 +16,16 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 
 /// https://github.com/hanydd/BilibiliSponsorBlock/wiki/API
 abstract final class SponsorBlock {
+  static const String serverListUrl =
+      'https://www.nkbe.top/bilisponsorblock/servers.v4.json';
+  static final Dio _probeDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 4),
+      receiveTimeout: const Duration(seconds: 4),
+      sendTimeout: const Duration(seconds: 4),
+    ),
+  );
+
   static String get blockServer => Pref.blockServer;
   static final options = Options(
     followRedirects: true,
@@ -52,6 +62,50 @@ abstract final class SponsorBlock {
   }
 
   static String _api(String url) => '$blockServer/api/$url';
+
+  static Future<List<Map<String, dynamic>>> fetchServers() async {
+    final response = await _probeDio.get<dynamic>(
+      serverListUrl,
+      options: Options(
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 10),
+      ),
+    );
+    if (response.statusCode != 200 || response.data is! Map) {
+      throw const FormatException('节点清单响应无效');
+    }
+    final servers = (response.data as Map)['servers'];
+    if (servers is! List) throw const FormatException('节点清单缺少 servers');
+    return servers.map((item) {
+      if (item is! Map || item['url'] is! String) {
+        throw const FormatException('节点信息格式无效');
+      }
+      return Map<String, dynamic>.from(item);
+    }).toList();
+  }
+
+  static Future<int?> probeServer(String server) async {
+    final stopwatch = Stopwatch()..start();
+    try {
+      final response = await _probeDio.get<dynamic>(
+        '${server.replaceFirst(RegExp(r'/+$'), '')}/api/ready',
+        options: Options(
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+        ),
+      ).timeout(const Duration(seconds: 4));
+      stopwatch.stop();
+      return response.statusCode == 200 && response.data.toString().trim() == 'OK'
+          ? stopwatch.elapsedMilliseconds
+          : null;
+    } on DioException {
+      stopwatch.stop();
+      return null;
+    } catch (_) {
+      stopwatch.stop();
+      return null;
+    }
+  }
 
   static Future<LoadingState<List<SegmentItemModel>>> getSkipSegments({
     required String bvid,

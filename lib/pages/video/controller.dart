@@ -15,6 +15,7 @@ import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/sponsor_block.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
@@ -819,6 +820,7 @@ class VideoDetailController extends GetxController
   }
 
   bool isQuerying = false;
+  int? _sponsorBlockHealthCheckedCid;
 
   final languages = Rxn<List<LanguageItem>>();
   final currLang = Rxn<String>();
@@ -881,6 +883,10 @@ class VideoDetailController extends GetxController
   Future<void> _queryVideoUrl(bool fromReset, bool autoFullScreenFlag) async {
     if (plPlayerController.enableSponsorBlock && isBlock && !fromReset) {
       querySponsorBlock(bvid: bvid, cid: cid.value);
+      if (_sponsorBlockHealthCheckedCid != cid.value) {
+        _sponsorBlockHealthCheckedCid = cid.value;
+        unawaited(_checkSponsorBlockNode(cid.value));
+      }
     }
     if (PlatformUtils.isMobile || Platform.isLinux) {
       final isWiFi = await ConnectivityUtils.isWiFi;
@@ -1013,6 +1019,14 @@ class VideoDetailController extends GetxController
         plPlayerController.triggerFullScreen(status: false);
       }
       result.toast();
+    }
+  }
+
+  Future<void> _checkSponsorBlockNode(int checkedCid) async {
+    if (await SponsorBlock.probeServer(Pref.blockServer) == null &&
+        !isClosed &&
+        cid.value == checkedCid) {
+      SmartDialog.showToast('空降助手服务器节点连接异常');
     }
   }
 
