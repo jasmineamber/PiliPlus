@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:PiliPlus/build_config.dart';
@@ -104,27 +105,88 @@ abstract final class SponsorBlock {
     return result;
   }
 
-  static Future<int?> probeServer(String server) async {
-    if (server.trim().isEmpty) return null;
+  static Future<SponsorBlockProbeResult> probeServer(String server) async {
+    if (server.trim().isEmpty) {
+      return const SponsorBlockProbeResult(
+        readyError: '连接失败',
+        segmentsError: '连接失败',
+      );
+    }
+    final baseUrl = server.replaceFirst(RegExp(r'/+$'), '');
+    final results = await Future.wait([
+      _probeEndpoint('$baseUrl/api/ready', isSegments: false),
+      _probeEndpoint('$baseUrl/api/skipSegments/0000', isSegments: true),
+    ]);
+    return SponsorBlockProbeResult(
+      readyLatencyMs: results[0].latencyMs,
+      readyError: results[0].error,
+      segmentsLatencyMs: results[1].latencyMs,
+      segmentsError: results[1].error,
+    );
+  }
+
+  static Future<bool> checkServerReady(String server) async {
+    if (server.trim().isEmpty) return false;
+    final result = await _probeEndpoint(
+      '${server.replaceFirst(RegExp(r'/+$'), '')}/api/ready',
+      isSegments: false,
+    );
+    return result.error == null;
+  }
+
+  static Future<({int? latencyMs, String? error})> _probeEndpoint(
+    String url, {
+    required bool isSegments,
+  }) async {
     final stopwatch = Stopwatch()..start();
     try {
-      final response = await _probeDio.get<dynamic>(
-        '${server.replaceFirst(RegExp(r'/+$'), '')}/api/ready',
-        options: Options(
-          responseType: ResponseType.plain,
-          validateStatus: (_) => true,
-        ),
-      ).timeout(const Duration(seconds: 4));
+      final response = await _probeDio
+          .get<String>(
+            url,
+            options: Options(
+              responseType: ResponseType.plain,
+              validateStatus: (_) => true,
+            ),
+          )
+          .timeout(const Duration(seconds: 4));
       stopwatch.stop();
-      return response.statusCode == 200 && response.data.toString().trim() == 'OK'
-          ? stopwatch.elapsedMilliseconds
-          : null;
-    } on DioException {
+      if (response.statusCode != 200 || response.data == null) {
+        return (latencyMs: stopwatch.elapsedMilliseconds, error: '连接失败');
+      }
+      if (!isSegments) {
+        return response.data!.trim() == 'OK'
+            ? (latencyMs: stopwatch.elapsedMilliseconds, error: null)
+            : (latencyMs: stopwatch.elapsedMilliseconds, error: '响应异常');
+      }
+      final data = jsonDecode(response.data!);
+      if (data is! List ||
+          !data.every(
+            (item) =>
+                item is Map &&
+                item['videoID'] is String &&
+                item['segments'] is List,
+          )) {
+        return (latencyMs: stopwatch.elapsedMilliseconds, error: '响应格式异常');
+      }
+      return (latencyMs: stopwatch.elapsedMilliseconds, error: null);
+    } on DioException catch (e) {
       stopwatch.stop();
-      return null;
+      return (
+        latencyMs: stopwatch.elapsedMilliseconds,
+        error: e.type == DioExceptionType.connectionTimeout ||
+                e.type == DioExceptionType.receiveTimeout
+            ? '超时'
+            : '连接失败',
+      );
+    } on TimeoutException {
+      stopwatch.stop();
+      return (latencyMs: stopwatch.elapsedMilliseconds, error: '超时');
+    } on FormatException {
+      stopwatch.stop();
+      return (latencyMs: stopwatch.elapsedMilliseconds, error: '响应格式异常');
     } catch (_) {
       stopwatch.stop();
-      return null;
+      return (latencyMs: stopwatch.elapsedMilliseconds, error: '连接失败');
     }
   }
 
@@ -309,4 +371,21 @@ abstract final class SponsorBlock {
     }
     return getErrMsg(res);
   }
+}
+
+class SponsorBlockProbeResult {
+  const SponsorBlockProbeResult({
+    this.readyLatencyMs,
+    this.readyError,
+    this.segmentsLatencyMs,
+    this.segmentsError,
+  });
+
+  final int? readyLatencyMs;
+  final String? readyError;
+  final int? segmentsLatencyMs;
+  final String? segmentsError;
+
+  bool get isAvailable =>
+      readyError == null && segmentsError == null;
 }

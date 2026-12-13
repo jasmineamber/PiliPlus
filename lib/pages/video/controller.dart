@@ -1025,7 +1025,7 @@ class VideoDetailController extends GetxController
   Future<void> _checkSponsorBlockNode(int checkedCid) async {
     final server = Pref.blockServer;
     if (server.isNotEmpty &&
-        await SponsorBlock.probeServer(server) == null &&
+        !await SponsorBlock.checkServerReady(server) &&
         !isClosed &&
         cid.value == checkedCid) {
       SmartDialog.showToast('空降助手服务器节点连接异常');
