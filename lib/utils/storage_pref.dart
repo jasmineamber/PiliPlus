@@ -362,6 +362,11 @@ abstract final class Pref {
     defaultValue: 'https://www.nkbe.top/bilisponsorblock/servers.v4.json',
   );
 
+  static int get blockServerProbeTimeout => _setting.get(
+    SettingBoxKey.blockServerProbeTimeout,
+    defaultValue: 4,
+  );
+
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);
 

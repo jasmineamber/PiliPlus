@@ -105,7 +105,10 @@ abstract final class SponsorBlock {
     return result;
   }
 
-  static Future<SponsorBlockProbeResult> probeServer(String server) async {
+  static Future<SponsorBlockProbeResult> probeServer(
+    String server, {
+    Duration? timeout,
+  }) async {
     if (server.trim().isEmpty) {
       return const SponsorBlockProbeResult(
         readyError: '连接失败',
@@ -114,8 +117,16 @@ abstract final class SponsorBlock {
     }
     final baseUrl = server.replaceFirst(RegExp(r'/+$'), '');
     final results = await Future.wait([
-      _probeEndpoint('$baseUrl/api/ready', isSegments: false),
-      _probeEndpoint('$baseUrl/api/skipSegments/0000', isSegments: true),
+      _probeEndpoint(
+        '$baseUrl/api/ready',
+        isSegments: false,
+        timeout: timeout,
+      ),
+      _probeEndpoint(
+        '$baseUrl/api/skipSegments/0000',
+        isSegments: true,
+        timeout: timeout,
+      ),
     ]);
     return SponsorBlockProbeResult(
       readyLatencyMs: results[0].latencyMs,
@@ -130,6 +141,7 @@ abstract final class SponsorBlock {
     final result = await _probeEndpoint(
       '${server.replaceFirst(RegExp(r'/+$'), '')}/api/ready',
       isSegments: false,
+      timeout: Duration(seconds: Pref.blockServerProbeTimeout),
     );
     return result.error == null;
   }
@@ -137,18 +149,22 @@ abstract final class SponsorBlock {
   static Future<({int? latencyMs, String? error})> _probeEndpoint(
     String url, {
     required bool isSegments,
+    Duration? timeout,
   }) async {
     final stopwatch = Stopwatch()..start();
+    final requestTimeout = timeout ?? const Duration(seconds: 4);
     try {
       final response = await _probeDio
           .get<String>(
             url,
             options: Options(
               responseType: ResponseType.plain,
+              connectTimeout: requestTimeout,
+              receiveTimeout: requestTimeout,
               validateStatus: (_) => true,
             ),
           )
-          .timeout(const Duration(seconds: 4));
+          .timeout(requestTimeout);
       stopwatch.stop();
       if (response.statusCode != 200 || response.data == null) {
         return (latencyMs: stopwatch.elapsedMilliseconds, error: '连接失败');

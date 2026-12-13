@@ -56,7 +56,11 @@ class _SponsorBlockNodePickerPageState
   }
 
   Future<void> _testNodes() async {
-    if (_nodes.isEmpty || _testing) return;
+    if (_nodes.isEmpty ||
+        _testing ||
+        _nodes.any((node) => node.testing)) {
+      return;
+    }
     setState(() {
       _testing = true;
       for (final node in _nodes) {
@@ -65,16 +69,33 @@ class _SponsorBlockNodePickerPageState
           ..complete = false;
       }
     });
-    await Future.wait(_nodes.map((node) async {
-      final result = await SponsorBlock.probeServer(node.url);
-      if (!mounted) return;
-      setState(() {
-        node
-          ..result = result
-          ..complete = true;
-      });
-    }));
+    await Future.wait(
+      _nodes.map((node) => _testNode(node, fromBulkTest: true)),
+    );
     if (mounted) setState(() => _testing = false);
+  }
+
+  Future<void> _testNode(
+    _NodeEntry node, {
+    bool fromBulkTest = false,
+  }) async {
+    if (node.testing || (_testing && !fromBulkTest)) return;
+    setState(() {
+      node
+        ..testing = true
+        ..complete = false;
+    });
+    final result = await SponsorBlock.probeServer(
+      node.url,
+      timeout: Duration(seconds: Pref.blockServerProbeTimeout),
+    );
+    if (!mounted) return;
+    setState(() {
+      node
+        ..result = result
+        ..testing = false
+        ..complete = true;
+    });
   }
 
   Future<void> _select(String url) async {
@@ -89,14 +110,6 @@ class _SponsorBlockNodePickerPageState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fastest = _nodes
-        .where((node) => node.result?.isAvailable == true)
-        .fold<_NodeEntry?>(null, (best, node) =>
-            best == null ||
-                node.result!.segmentsLatencyMs! <
-                    best.result!.segmentsLatencyMs!
-            ? node
-            : best);
 
     return SimpleScaffold(
       appBar: AppBar(
@@ -104,7 +117,11 @@ class _SponsorBlockNodePickerPageState
         actions: [
           IconButton(
             tooltip: '重新测速',
-            onPressed: _loadingCatalog || _testing ? null : _testNodes,
+            onPressed: _loadingCatalog ||
+                    _testing ||
+                    _nodes.any((node) => node.testing)
+                ? null
+                : _testNodes,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -147,15 +164,17 @@ class _SponsorBlockNodePickerPageState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('空降助手节点测速',
-                            style: theme.textTheme.titleMedium),
+                        Text(
+                          '空降助手节点测速',
+                          style: theme.textTheme.titleMedium,
+                        ),
                         const SizedBox(height: 6),
                         Text(
                           _nodes.isEmpty
                               ? '没有可用节点'
                               : _testing
-                              ? '正在并发测试两个接口 · 每个接口超时 4 秒'
-                              : '已测试 ${_nodes.where((e) => e.complete).length}/${_nodes.length} 个节点 · 每个接口超时 4 秒',
+                              ? '正在并发测试两个接口 · 超时 ${Pref.blockServerProbeTimeout} 秒'
+                              : '已测试 ${_nodes.where((e) => e.complete).length}/${_nodes.length} 个节点 · 超时 ${Pref.blockServerProbeTimeout} 秒',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.outline,
                           ),
@@ -164,21 +183,9 @@ class _SponsorBlockNodePickerPageState
                     ),
                   ),
                 ),
-                if (fastest != null)
-                  Card(
-                    color: theme.colorScheme.primaryContainer,
-                    child: ListTile(
-                      title: const Text('当前网络最快可用节点'),
-                      subtitle: Text(fastest.url),
-                      trailing: Text(
-                        '${fastest.result!.segmentsLatencyMs} ms',
-                      ),
-                      onTap: () => _select(fastest.url),
-                    ),
-                  ),
                 const SizedBox(height: 8),
                 for (final node in _nodes)
-                  _nodeCard(context, node, fastest == node),
+                  _nodeCard(context, node),
                 if (_nodes.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(24),
@@ -199,7 +206,7 @@ class _SponsorBlockNodePickerPageState
     );
   }
 
-  Widget _nodeCard(BuildContext context, _NodeEntry node, bool fastest) {
+  Widget _nodeCard(BuildContext context, _NodeEntry node) {
     final theme = Theme.of(context);
     final selected = node.url == _selected;
     final result = node.result;
@@ -211,12 +218,10 @@ class _SponsorBlockNodePickerPageState
     return Card(
       shape: RoundedRectangleBorder(
         side: BorderSide(
-          color: fastest
-              ? theme.colorScheme.primary
-              : selected
+          color: selected
               ? theme.colorScheme.secondary
               : theme.colorScheme.outlineVariant,
-          width: fastest || selected ? 1.5 : 0.7,
+          width: selected ? 1.5 : 0.7,
         ),
         borderRadius: BorderRadius.circular(12),
       ),
@@ -229,7 +234,6 @@ class _SponsorBlockNodePickerPageState
             spacing: 6,
             runSpacing: 5,
             children: [
-              if (node.region.isNotEmpty) _badge(context, node.region),
               if (node.role.isNotEmpty)
                 _badge(
                   context,
@@ -239,17 +243,6 @@ class _SponsorBlockNodePickerPageState
                     _ => node.role,
                   },
                   highlighted: node.role == 'primary',
-                ),
-              if (node.mode.isNotEmpty)
-                _badge(
-                  context,
-                  switch (node.mode) {
-                    'read-write' => '可读写',
-                    'upstream-first' => '上游优先',
-                    'read-only' => '仅读',
-                    _ => node.mode,
-                  },
-                  warning: node.mode == 'read-only',
                 ),
               if (node.ipStack.isNotEmpty)
                 _badge(
@@ -262,40 +255,66 @@ class _SponsorBlockNodePickerPageState
                   },
                   ipv6: node.ipStack == 'IPv6',
                 ),
+              if (node.region.isNotEmpty) _badge(context, node.region),
+              if (node.mode.isNotEmpty)
+                _badge(
+                  context,
+                  switch (node.mode) {
+                    'read-write' => '可读写',
+                    'upstream-first' => '上游优先',
+                    'read-only' => '仅读',
+                    _ => node.mode,
+                  },
+                  warning: node.mode == 'read-only',
+                ),
+              if (node.provider.isNotEmpty) _badge(context, node.provider),
             ],
           ),
         ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              !node.complete
-                  ? '测速中'
-                  : result?.isAvailable == true
-                  ? '可用'
-                  : result?.segmentsError != null
-                  ? result!.segmentsError!
-                  : '健康检查${result?.readyError ?? '异常'}',
-              style: TextStyle(color: stateColor, fontWeight: FontWeight.w600),
-            ),
-            Text(
-              !node.complete
-                  ? '—'
-                  : result?.segmentsLatencyMs != null
-                  ? '${result!.segmentsLatencyMs} ms · 片段接口'
-                  : '片段接口：${result?.segmentsError ?? '不可用'}',
-              style: theme.textTheme.bodySmall?.copyWith(color: stateColor),
-            ),
-            if (node.complete && result?.readyError != null)
-              Text(
-                '健康检查：${result!.readyError}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
+        trailing: InkWell(
+          onTap: node.testing ? null : () => _testNode(node),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  node.testing
+                      ? '测速中'
+                      : !node.complete
+                      ? '未测速'
+                      : result?.isAvailable == true
+                      ? '可用'
+                      : result?.segmentsError != null
+                      ? result!.segmentsError!
+                      : '健康检查${result?.readyError ?? '异常'}',
+                  style: TextStyle(
+                    color: stateColor,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            if (selected) Text('当前', style: theme.textTheme.labelSmall),
-          ],
+                Text(
+                  node.testing
+                      ? '—'
+                      : result?.segmentsLatencyMs != null
+                      ? '${result!.segmentsLatencyMs} ms · 片段接口'
+                      : '片段接口：${result?.segmentsError ?? '不可用'}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: stateColor,
+                  ),
+                ),
+                if (!node.testing && result?.readyError != null)
+                  Text(
+                    '健康检查：${result!.readyError}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -336,13 +355,18 @@ class _NodeEntry {
       region = json['region']?.toString() ?? '',
       role = json['role']?.toString() ?? '',
       mode = json['mode']?.toString() ?? '',
-      ipStack = json['ipStack']?.toString() ?? '';
+      ipStack = json['ipStack']?.toString() ?? '',
+      provider = json['provider'] is Map
+          ? (json['provider'] as Map)['name']?.toString() ?? ''
+          : '';
 
   final String url;
   final String region;
   final String role;
   final String mode;
   final String ipStack;
+  final String provider;
   SponsorBlockProbeResult? result;
   bool complete = false;
+  bool testing = false;
 }

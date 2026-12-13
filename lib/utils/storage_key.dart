@@ -206,6 +206,7 @@ abstract final class SettingBoxKey {
       blockToast = 'blockToast',
       blockServer = 'blockServer',
       blockServerListUrl = 'blockServerListUrl',
+      blockServerProbeTimeout = 'blockServerProbeTimeout',
       blockServerMigrated = 'blockServerMigrated',
       blockTrack = 'blockTrack';
 

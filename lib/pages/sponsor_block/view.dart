@@ -38,6 +38,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   bool _blockToast = Pref.blockToast;
   String _blockServer = Pref.blockServer;
   String _blockServerListUrl = Pref.blockServerListUrl;
+  int _blockServerProbeTimeout = Pref.blockServerProbeTimeout;
   bool _blockTrack = Pref.blockTrack;
   final _serverStatus = Rxn<bool>();
   final _userInfo = LoadingState<UserInfo>.loading().obs;
@@ -321,7 +322,6 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
         dense: true,
         title: Text('节点配置', style: titleStyle),
         subtitle: Text(_blockServerListUrl, style: subTitleStyle),
-        trailing: const Icon(Icons.chevron_right),
         onTap: _editNodeListUrl,
       ),
       ListTile(
@@ -338,30 +338,65 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   );
 
   Future<void> _editNodeListUrl() async {
-    final controller = TextEditingController(text: _blockServerListUrl);
-    final url = await showDialog<String>(
+    final urlController = TextEditingController(text: _blockServerListUrl);
+    final timeoutController = TextEditingController(
+      text: _blockServerProbeTimeout.toString(),
+    );
+    final saved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('节点配置'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(labelText: '节点清单 JSON 地址'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: urlController,
+              autofocus: true,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(labelText: '节点清单 JSON 地址'),
+            ),
+            TextField(
+              controller: timeoutController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: '测速超时（秒）',
+                helperText: '范围 1–30 秒',
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: Get.back, child: const Text('取消')),
           TextButton(
-            onPressed: () => Get.back(result: controller.text.trim()),
+            onPressed: () {
+              final timeout = int.tryParse(timeoutController.text);
+              if (timeout == null || timeout < 1 || timeout > 30) {
+                SmartDialog.showToast('测速超时需设置为 1–30 秒');
+                return;
+              }
+              Get.back(result: true);
+            },
             child: const Text('保存'),
           ),
         ],
       ),
     );
-    controller.dispose();
-    if (url == null || !mounted) return;
-    await setting.put(SettingBoxKey.blockServerListUrl, url);
-    setState(() => _blockServerListUrl = url);
+    final url = urlController.text.trim();
+    final timeout = int.tryParse(timeoutController.text);
+    urlController.dispose();
+    timeoutController.dispose();
+    if (saved != true || timeout == null || !mounted) return;
+    if (url != _blockServerListUrl) {
+      await setting.put(SettingBoxKey.blockServerListUrl, url);
+    }
+    if (timeout != _blockServerProbeTimeout) {
+      await setting.put(SettingBoxKey.blockServerProbeTimeout, timeout);
+    }
+    setState(() {
+      _blockServerListUrl = url;
+      _blockServerProbeTimeout = timeout;
+    });
   }
 
   Future<void> _selectServer() async {
