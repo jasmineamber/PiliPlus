@@ -8,7 +8,9 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SponsorBlockNodePickerPage extends StatefulWidget {
-  const SponsorBlockNodePickerPage({super.key});
+  const SponsorBlockNodePickerPage({super.key, required this.listUrl});
+
+  final String listUrl;
 
   @override
   State<SponsorBlockNodePickerPage> createState() =>
@@ -35,7 +37,7 @@ class _SponsorBlockNodePickerPageState
       _nodes = [];
     });
     try {
-      final rawNodes = await SponsorBlock.fetchServers();
+      final rawNodes = await SponsorBlock.fetchServers(widget.listUrl);
       if (!mounted) return;
       final nodes = rawNodes.map(_NodeEntry.new).toList();
       setState(() {
@@ -53,7 +55,7 @@ class _SponsorBlockNodePickerPageState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = e.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
     }
@@ -62,7 +64,6 @@ class _SponsorBlockNodePickerPageState
   Future<void> _select(String url) async {
     final normalized = url.replaceFirst(RegExp(r'/+$'), '');
     await GStorage.setting.put(SettingBoxKey.blockServer, normalized);
-    await GStorage.setting.put(SettingBoxKey.blockServerMigrated, true);
     AccountManager.blockServer = normalized;
     if (!mounted) return;
     SmartDialog.showToast('已切换服务器节点');
@@ -79,7 +80,7 @@ class _SponsorBlockNodePickerPageState
 
     return SimpleScaffold(
       appBar: AppBar(
-        title: const Text('节点配置'),
+        title: const Text('选择服务器'),
         actions: [
           IconButton(
             tooltip: '重新测速',
@@ -145,6 +146,11 @@ class _SponsorBlockNodePickerPageState
                 const SizedBox(height: 8),
                 for (final node in _nodes)
                   _nodeCard(context, node, fastest == node),
+                if (_nodes.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: Text('节点清单中没有服务器节点')),
+                  ),
                 if (_nodes.isNotEmpty && _nodes.every((e) => e.complete))
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),

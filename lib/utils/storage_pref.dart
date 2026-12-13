@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart'
     show deviceTouchSlop;
 import 'package:PiliPlus/common/widgets/pair.dart';
-import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
@@ -347,17 +346,21 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.blockToast, defaultValue: true);
 
   static String get blockServer {
-    if (!_setting.get(SettingBoxKey.blockServerMigrated, defaultValue: false)) {
+    final server = _setting.get(SettingBoxKey.blockServer, defaultValue: '');
+    if (!_setting.get(SettingBoxKey.blockServerMigrated, defaultValue: false) ||
+        server == 'https://www.bsbsb.top') {
       _setting
-        ..put(SettingBoxKey.blockServer, HttpString.sponsorBlockBaseUrl)
+        ..delete(SettingBoxKey.blockServer)
         ..put(SettingBoxKey.blockServerMigrated, true);
-      return HttpString.sponsorBlockBaseUrl;
+      return '';
     }
-    return _setting.get(
-      SettingBoxKey.blockServer,
-      defaultValue: HttpString.sponsorBlockBaseUrl,
-    );
+    return server;
   }
+
+  static String get blockServerListUrl => _setting.get(
+    SettingBoxKey.blockServerListUrl,
+    defaultValue: 'https://www.nkbe.top/bilisponsorblock/servers.v4.json',
+  );
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);

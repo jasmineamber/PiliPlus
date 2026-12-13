@@ -37,6 +37,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   String _userId = Pref.blockUserID;
   bool _blockToast = Pref.blockToast;
   String _blockServer = Pref.blockServer;
+  String _blockServerListUrl = Pref.blockServerListUrl;
   bool _blockTrack = Pref.blockTrack;
   final _serverStatus = Rxn<bool>();
   final _userInfo = LoadingState<UserInfo>.loading().obs;
@@ -57,10 +58,18 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   }
 
   Future<void> _checkServerStatus() async {
+    if (_blockServer.isEmpty) {
+      _serverStatus.value = false;
+      return;
+    }
     _serverStatus.value = (await SponsorBlock.uptimeStatus()).isSuccess;
   }
 
   Future<void> _getUserInfo() async {
+    if (_blockServer.isEmpty) {
+      _userInfo.value = const Error('请先选择服务器节点');
+      return;
+    }
     _userInfo.value = await SponsorBlock.userInfo(const [
       'viewCount',
       'minutesSaved',
@@ -311,26 +320,64 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
       ListTile(
         dense: true,
         title: Text('节点配置', style: titleStyle),
-        subtitle: Text('查看节点信息并测速，选择空降助手服务器', style: subTitleStyle),
+        subtitle: Text(_blockServerListUrl, style: subTitleStyle),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () async {
-          final selected = await Get.to<String>(
-            const SponsorBlockNodePickerPage(),
-          );
-          if (selected != null && mounted) {
-            setState(() => _blockServer = selected);
-            _checkServerStatus();
-            _getUserInfo();
-          }
-        },
+        onTap: _editNodeListUrl,
       ),
       ListTile(
         dense: true,
         title: Text('服务器地址', style: titleStyle),
-        subtitle: Text(_blockServer, style: subTitleStyle),
+        subtitle: Text(
+          _blockServer.isEmpty ? '未选择' : _blockServer,
+          style: subTitleStyle,
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _selectServer,
       ),
     ],
   );
+
+  Future<void> _editNodeListUrl() async {
+    final controller = TextEditingController(text: _blockServerListUrl);
+    final url = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('节点配置'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(labelText: '节点清单 JSON 地址'),
+        ),
+        actions: [
+          TextButton(onPressed: Get.back, child: const Text('取消')),
+          TextButton(
+            onPressed: () => Get.back(result: controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (url == null || !mounted) return;
+    await setting.put(SettingBoxKey.blockServerListUrl, url);
+    setState(() => _blockServerListUrl = url);
+  }
+
+  Future<void> _selectServer() async {
+    if (_blockServerListUrl.trim().isEmpty) {
+      SmartDialog.showToast('请先填写节点配置地址');
+      return;
+    }
+    final selected = await Get.to<String>(
+      SponsorBlockNodePickerPage(listUrl: _blockServerListUrl),
+    );
+    if (selected != null && mounted) {
+      setState(() => _blockServer = selected);
+      _checkServerStatus();
+      _getUserInfo();
+    }
+  }
 
   Widget _serverStatusItem(ThemeData theme, TextStyle titleStyle) => Obx(
     () {

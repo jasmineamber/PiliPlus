@@ -205,6 +205,7 @@ abstract final class SettingBoxKey {
       blockUserID = 'blockUserID',
       blockToast = 'blockToast',
       blockServer = 'blockServer',
+      blockServerListUrl = 'blockServerListUrl',
       blockServerMigrated = 'blockServerMigrated',
       blockTrack = 'blockTrack';
 

@@ -16,7 +16,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 
 /// https://github.com/hanydd/BilibiliSponsorBlock/wiki/API
 abstract final class SponsorBlock {
-  static const String serverListUrl =
+  static const String defaultServerListUrl =
       'https://www.nkbe.top/bilisponsorblock/servers.v4.json';
   static final Dio _probeDio = Dio(
     BaseOptions(
@@ -61,30 +61,51 @@ abstract final class SponsorBlock {
     return Error(statusMessage, code: res.statusCode);
   }
 
-  static String _api(String url) => '$blockServer/api/$url';
+  static String _api(String url) {
+    if (blockServer.isEmpty) throw StateError('请先选择空降助手服务器节点');
+    return '$blockServer/api/$url';
+  }
 
-  static Future<List<Map<String, dynamic>>> fetchServers() async {
-    final response = await _probeDio.get<dynamic>(
-      serverListUrl,
+  static Future<List<Map<String, dynamic>>> fetchServers(String listUrl) async {
+    final uri = Uri.tryParse(listUrl.trim());
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      throw const FormatException('请先填写有效的节点清单 JSON 地址');
+    }
+    final response = await _probeDio.get<String>(
+      uri.toString(),
       options: Options(
+        responseType: ResponseType.plain,
         connectTimeout: const Duration(seconds: 10),
         receiveTimeout: const Duration(seconds: 10),
+        validateStatus: (_) => true,
       ),
     );
-    if (response.statusCode != 200 || response.data is! Map) {
-      throw const FormatException('节点清单响应无效');
+    if (response.statusCode != 200 || response.data == null) {
+      throw FormatException('请求节点清单失败（HTTP ${response.statusCode ?? '未知'}）');
     }
-    final servers = (response.data as Map)['servers'];
+    final decoded = jsonDecode(response.data!);
+    if (decoded is! Map) throw const FormatException('节点清单 JSON 顶层必须为对象');
+    final servers = decoded['servers'];
     if (servers is! List) throw const FormatException('节点清单缺少 servers');
-    return servers.map((item) {
+    final result = <Map<String, dynamic>>[];
+    for (final item in servers) {
       if (item is! Map || item['url'] is! String) {
         throw const FormatException('节点信息格式无效');
       }
-      return Map<String, dynamic>.from(item);
-    }).toList();
+      final serverUri = Uri.tryParse((item['url'] as String).trim());
+      if (serverUri == null ||
+          !serverUri.hasScheme ||
+          serverUri.host.isEmpty ||
+          !{'http', 'https'}.contains(serverUri.scheme)) {
+        throw const FormatException('节点地址格式无效');
+      }
+      result.add(Map<String, dynamic>.from(item));
+    }
+    return result;
   }
 
   static Future<int?> probeServer(String server) async {
+    if (server.trim().isEmpty) return null;
     final stopwatch = Stopwatch()..start();
     try {
       final response = await _probeDio.get<dynamic>(
@@ -111,6 +132,9 @@ abstract final class SponsorBlock {
     required String bvid,
     required int cid,
   }) async {
+    if (blockServer.isEmpty) {
+      return const Error('请先选择空降助手服务器节点');
+    }
     final res = await Request().get(
       _api(SponsorBlockApi.skipSegments),
       queryParameters: {
@@ -157,6 +181,7 @@ abstract final class SponsorBlock {
   }
 
   static Future<LoadingState<void>> uptimeStatus() async {
+    if (blockServer.isEmpty) return const Error('尚未选择服务器节点');
     final res = await Request().get(
       _api(SponsorBlockApi.uptimeStatus),
       options: options,
@@ -173,6 +198,7 @@ abstract final class SponsorBlock {
     List<String> query, {
     String? userId,
   }) async {
+    if (blockServer.isEmpty) return const Error('尚未选择服务器节点');
     final res = await Request().get(
       _api(SponsorBlockApi.userInfo),
       queryParameters: {
