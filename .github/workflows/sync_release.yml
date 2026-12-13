@@ -35,11 +35,19 @@ jobs:
           if git merge-base --is-ancestor upstream/main main; then
             echo "Code already up to date."
           else
-            git merge upstream/main --no-edit --no-commit
-            # Keep our own CI config: restore .github to the pre-merge state
-            # and drop any workflow files added only by upstream.
+            if ! git merge upstream/main --no-edit --no-commit; then
+              CONFLICTS=$(git diff --name-only --diff-filter=U)
+              if [ "$CONFLICTS" != ".github/workflows/linux_x64.yml" ]; then
+                echo "Unexpected merge conflict(s): $CONFLICTS" >&2
+                exit 1
+              fi
+              git checkout upstream/main -- .github/workflows/linux_x64.yml
+              git add .github/workflows/linux_x64.yml
+            fi
+            # Keep this repository's workflows, except Linux which follows upstream.
             git checkout HEAD -- .github
             git diff --name-only --diff-filter=A --staged -- .github | while read -r f; do git rm --cached --ignore-unmatch "$f"; done
+            git checkout upstream/main -- .github/workflows/linux_x64.yml
             git add -A
             if ! git diff --cached --quiet; then
               git commit --no-edit
