@@ -26,6 +26,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Install unzip for Flutter setup
+        run: choco install unzip -y --no-progress
+        shell: pwsh
+
       - name: Setup flutter
         uses: subosito/flutter-action@v2
         with:
