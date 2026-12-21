@@ -1,6 +1,5 @@
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
-import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -101,7 +100,6 @@ class _SponsorBlockNodePickerPageState
   Future<void> _select(String url) async {
     final normalized = url.replaceFirst(RegExp(r'/+$'), '');
     await GStorage.setting.put(SettingBoxKey.blockServer, normalized);
-    AccountManager.blockServer = normalized;
     if (!mounted) return;
     SmartDialog.showToast('已切换服务器节点');
     Navigator.of(context).pop(normalized);
