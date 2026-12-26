@@ -32,6 +32,17 @@ jobs:
           channel: stable
           flutter-version-file: pubspec.yaml
 
+      - name: Select Xcode
+        run: |
+          Xcode_26_1_1="/Applications/Xcode_26.1.1.app"
+          if [ ! -d "$Xcode_26_1_1" ]; then
+            echo "::error::Xcode 26.1.1 is not installed at $Xcode_26_1_1"
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$Xcode_26_1_1/Contents/Developer"
+          xcodebuild -version
+
       - name: Set and Extract version
         shell: pwsh
         run: lib/scripts/build.ps1
