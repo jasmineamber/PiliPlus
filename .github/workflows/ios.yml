@@ -19,7 +19,7 @@ on:
 jobs:
   build-macos-app:
     name: Release IOS
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -31,17 +31,6 @@ jobs:
         with:
           channel: stable
           flutter-version-file: pubspec.yaml
-
-      - name: Select Xcode
-        run: |
-          Xcode_26_1_1="/Applications/Xcode_26.1.1.app"
-          if [ ! -d "$Xcode_26_1_1" ]; then
-            echo "::error::Xcode 26.1.1 is not installed at $Xcode_26_1_1"
-            ls -d /Applications/Xcode*.app
-            exit 1
-          fi
-          sudo xcode-select -s "$Xcode_26_1_1/Contents/Developer"
-          xcodebuild -version
 
       - name: Set and Extract version
         shell: pwsh
