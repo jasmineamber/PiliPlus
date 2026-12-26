@@ -72,7 +72,7 @@ dependencies:
       path: packages/chat_bottom_container
       ref: dev
   collection: ^1.19.1
-  connectivity_plus: 7.2.0
+  connectivity_plus: 7.0.0
   cookie_jar: ^4.0.8
   crypto: ^3.0.6
   cupertino_ui: ^1.0.0
