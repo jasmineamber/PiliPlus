@@ -16,15 +16,23 @@ jobs:
       upstream_tag: ${{ steps.check.outputs.upstream_tag }}
       need_build: ${{ steps.check.outputs.already_exists == 'false' }}
     steps:
+      - name: Verify sync token
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::Missing SYNC_TOKEN secret. Create a fine-grained PAT scoped to jasmineamber/PiliPlus with Contents and Workflows read/write permissions, then add it as the SYNC_TOKEN Actions secret."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN }}
 
       - name: Sync upstream code
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
